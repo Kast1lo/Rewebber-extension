@@ -27,7 +27,7 @@ function getEngine() {
     enginePromise = (async () => {
       const model = await pickModel();
       return CreateMLCEngine(model, {
-        initProgressCallback: (r) => progress(`Загрузка модели: ${Math.round(r.progress * 100)}%`),
+        initProgressCallback: (r) => progress(`Loading the model: ${Math.round(r.progress * 100)}%`),
       });
     })();
     enginePromise.catch(() => { enginePromise = null; }); // allow a retry after a failure
@@ -40,7 +40,7 @@ async function run({ tabId, url, outline }) {
   const started = performance.now();
   try {
     const engine = await getEngine();
-    progress('ИИ-дизайнер читает страницу...');
+    progress('The AI designer is reading the page...');
     const stream = await engine.chat.completions.create({
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
@@ -56,13 +56,13 @@ async function run({ tabId, url, outline }) {
     for await (const chunk of stream) {
       text += chunk.choices[0]?.delta?.content || '';
       // Progress messages also keep the background service worker awake.
-      if (++tokens % 15 === 0) progress(`ИИ-дизайнер выбирает дизайн... ${tokens} токенов`);
+      if (++tokens % 15 === 0) progress(`The AI designer is choosing a design... ${tokens} tokens`);
     }
     send({ type: 'local-result', tabId, url, spec: JSON.parse(text), seconds: (performance.now() - started) / 1000 });
   } catch (err) {
     const error = err.message === 'NO_WEBGPU'
-      ? 'Браузер не поддерживает WebGPU, локальная модель недоступна. Используйте кнопку с ИИ на сервере.'
-      : `Локальная модель: ${err.message}`;
+      ? 'This browser does not support WebGPU, so the local model is unavailable. Use "Redesign with AI", which runs on the server.'
+      : `Local model: ${err.message}`;
     send({ type: 'local-result', tabId, error });
   }
 }

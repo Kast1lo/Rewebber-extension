@@ -8,7 +8,7 @@
 
 Rewebber shows an article in a clean layout without ads, menus or pop-ups, removes ads and pop-ups from any page, and adds a dark theme. An experimental AI mode reworks the typography and spacing of the site itself while keeping its brand colors.
 
-> **Status: early prototype.** Clean view, cleanup and dark theme work without a server. The AI mode runs locally with an open model through Ollama, and its quality is limited by the small model: see [Limitations](#limitations). The extension's interface is in Russian.
+> **Status: early prototype.** Clean view, cleanup and dark theme work without a server. The AI mode runs locally with an open model through Ollama, and its quality is limited by the small model: see [Limitations](#limitations).
 
 ## Features
 

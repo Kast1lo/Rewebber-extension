@@ -21,7 +21,7 @@ async function chat(model, messages, schema) {
     }),
   });
   if (!res.ok) {
-    const error = new Error(`Ollama (${model}) ответила ${res.status}: ${await res.text()}`);
+    const error = new Error(`Ollama (${model}) responded with ${res.status}: ${await res.text()}`);
     error.status = res.status;
     throw error;
   }
@@ -36,11 +36,11 @@ export async function generate({ system, visionNote = '', user, schema, image })
         { role: 'system', content: system + visionNote },
         { role: 'user', content: user, images: [image] },
       ], schema);
-      console.log(`[ИИ] модель со зрением: ${VISION_MODEL}`);
+      console.log(`[AI] vision model: ${VISION_MODEL}`);
       return spec;
     } catch (err) {
       if (err.status !== 404) throw err;
-      console.warn(`[ИИ] модель ${VISION_MODEL} не скачана (ollama pull ${VISION_MODEL}), работаю без скриншота`);
+      console.warn(`[AI] model ${VISION_MODEL} is not pulled (ollama pull ${VISION_MODEL}), working without the screenshot`);
     }
   }
   return chat(MODEL, [
@@ -49,4 +49,4 @@ export async function generate({ system, visionNote = '', user, schema, image })
   ], schema);
 }
 
-export const name = visionEnabled ? `ollama:${MODEL} + зрение ${VISION_MODEL}` : `ollama:${MODEL}`;
+export const name = visionEnabled ? `ollama:${MODEL} + vision ${VISION_MODEL}` : `ollama:${MODEL}`;

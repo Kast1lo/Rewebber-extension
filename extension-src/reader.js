@@ -9,9 +9,9 @@ if (!window.__rwReader) {
     const HOST_ID = 'rewebber-reader';
     const DOC_STYLE_ID = 'rewebber-reader-doc';
     const THEMES = {
-      clear: { name: 'Светлая', bg: '#ffffff', scheme: 'light' },
-      book: { name: 'Книга', bg: '#f4f3ee', scheme: 'light' },
-      night: { name: 'Ночь', bg: '#1d1b18', scheme: 'dark' },
+      clear: { name: 'Light', bg: '#ffffff', scheme: 'light' },
+      book: { name: 'Book', bg: '#f4f3ee', scheme: 'light' },
+      night: { name: 'Night', bg: '#1d1b18', scheme: 'dark' },
     };
     const SIZES = [15, 16, 17, 18, 19, 20, 22, 24, 26];
     const PREFS_KEY = 'reader:prefs';
@@ -166,42 +166,36 @@ if (!window.__rwReader) {
     }
 
     // ---------- Text helpers ----------
-    function plural(n, one, few, many) {
-      const m10 = n % 10, m100 = n % 100;
-      if (m10 === 1 && m100 !== 11) return one;
-      if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-      return many;
-    }
     function readingTime(text) {
       const words = (text || '').trim().split(/\s+/).length;
       const min = Math.max(1, Math.round(words / 180));
-      return `${min} ${plural(min, 'минута', 'минуты', 'минут')} чтения`;
+      return `${min} min read`;
     }
     function formatDate(value) {
       const d = value ? new Date(value) : null;
       if (!d || Number.isNaN(d.getTime())) return '';
-      return new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+      return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
     }
     const siteName = (article) => (article.siteName || location.hostname.replace(/^www\./, '')).trim().slice(0, 60);
 
     // ---------- The view ----------
     const TEMPLATE = `
-      <div class="rw" lang="ru">
+      <div class="rw" lang="en">
         <header class="bar">
           <button class="back" type="button">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Вернуться на сайт</span>
+            <span>Back to site</span>
           </button>
           <span class="site"></span>
           <div class="tools">
-            <div class="themes" role="group" aria-label="Оформление">
-              <button class="theme" type="button" data-t="clear">Аа</button>
-              <button class="theme" type="button" data-t="book">Аа</button>
-              <button class="theme" type="button" data-t="night">Аа</button>
+            <div class="themes" role="group" aria-label="Theme">
+              <button class="theme" type="button" data-t="clear">Aa</button>
+              <button class="theme" type="button" data-t="book">Aa</button>
+              <button class="theme" type="button" data-t="night">Aa</button>
             </div>
             <span class="sep" aria-hidden="true"></span>
-            <button class="size smaller" type="button" aria-label="Мельче">А</button>
-            <button class="size larger" type="button" aria-label="Крупнее">А</button>
+            <button class="size smaller" type="button" aria-label="Smaller text">A</button>
+            <button class="size larger" type="button" aria-label="Larger text">A</button>
           </div>
           <span class="progress" aria-hidden="true"></span>
         </header>
@@ -327,7 +321,7 @@ if (!window.__rwReader) {
       ui.content.addEventListener('click', onContentClick);
       const source = $('.source a');
       source.href = location.href;
-      source.textContent = `Открыть статью на сайте ${site}`;
+      source.textContent = `Read the original on ${site}`;
 
       $('.back').addEventListener('click', close);
       ui.themes.forEach((b) => b.addEventListener('click', () => { prefs.theme = b.dataset.t; applyPrefs(); savePrefs(); }));

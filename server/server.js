@@ -17,7 +17,7 @@ function readBody(req) {
     let data = '';
     req.on('data', (c) => {
       data += c;
-      if (data.length > 8e6) reject(new Error('Слишком большой запрос')); // screenshots are a few hundred KB
+      if (data.length > 8e6) reject(new Error('Request too large')); // screenshots are a few hundred KB
     });
     req.on('end', () => resolve(data));
     req.on('error', reject);
@@ -50,15 +50,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && serveStatic(req, res)) return;
     if (req.method !== 'POST' || req.url !== '/redesign') {
-      return send(res, 404, { error: 'Не найдено' });
+      return send(res, 404, { error: 'Not found' });
     }
 
     const { url, outline, image } = JSON.parse(await readBody(req));
-    if (!url || !outline) return send(res, 400, { error: 'Нужны url и outline' });
+    if (!url || !outline) return send(res, 400, { error: 'url and outline are required' });
 
     const host = new URL(url).hostname;
     const hasImage = typeof image === 'string' && image.length > 100;
-    console.log(`[ИИ] ${host} — дизайнер думает${hasImage ? ' (со скриншотом)' : ''}...`);
+    console.log(`[AI] ${host}: the designer is thinking${hasImage ? ' (with a screenshot)' : ''}...`);
     const started = Date.now();
     const spec = await provider.generate({
       system: SYSTEM_PROMPT,
@@ -67,9 +67,9 @@ const server = http.createServer(async (req, res) => {
       schema: SCHEMA,
       image: hasImage ? image : null,
     });
-    if (!spec || typeof spec !== 'object') throw new Error('Модель вернула не JSON');
+    if (!spec || typeof spec !== 'object') throw new Error('The model did not return JSON');
     const seconds = (Date.now() - started) / 1000;
-    console.log(`[ИИ] ${host} — готово за ${seconds.toFixed(1)} с: ${spec.siteType}, ${spec.font}/${spec.width}/${spec.baseSize}px`);
+    console.log(`[AI] ${host}: done in ${seconds.toFixed(1)} s: ${spec.siteType}, ${spec.font}/${spec.width}/${spec.baseSize}px`);
     send(res, 200, { spec, seconds });
   } catch (err) {
     console.error(err);
@@ -79,13 +79,13 @@ const server = http.createServer(async (req, res) => {
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    console.error(`Порт ${PORT} уже занят: скорее всего, сервер уже запущен в другом окне.`);
-    console.error(`Остановите его (Ctrl+C в том окне) или запустите на другом порту: PORT=8788 npm start`);
+    console.error(`Port ${PORT} is already in use: the server is probably already running in another window.`);
+    console.error(`Stop it (Ctrl+C in that window) or start it on another port: PORT=8788 npm start`);
     process.exit(1);
   }
   throw err;
 });
 
 server.listen(PORT, () => {
-  console.log(`Rewebber сервер: http://localhost:${PORT}  (ИИ: ${provider.name})`);
+  console.log(`Rewebber server: http://localhost:${PORT}  (AI: ${provider.name})`);
 });

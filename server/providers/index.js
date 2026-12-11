@@ -7,7 +7,7 @@ const providers = { ollama, mock };
 const chosen = process.env.AI_PROVIDER || 'ollama';
 
 if (!providers[chosen]) {
-  throw new Error(`Неизвестный AI_PROVIDER: ${chosen}`);
+  throw new Error(`Unknown AI_PROVIDER: ${chosen}`);
 }
 
 export default providers[chosen];

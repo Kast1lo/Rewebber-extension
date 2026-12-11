@@ -74,7 +74,7 @@ async function designOnServer(tabId, url, outline) {
   } catch (e) {
     console.warn('Screenshot failed, the model will work from the outline only:', e);
   }
-  notify({ type: 'design-progress', tabId, text: 'ИИ-дизайнер смотрит на страницу... На процессоре это может занять пару минут.' });
+  notify({ type: 'design-progress', tabId, text: 'The AI designer is looking at the page... On a CPU this can take a couple of minutes.' });
   // A long fetch alone doesn't keep the service worker alive; any extension API call does.
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
@@ -86,10 +86,10 @@ async function designOnServer(tabId, url, outline) {
         body: JSON.stringify({ url, outline, image }),
       });
     } catch {
-      throw new Error('Сервер не запущен (npm start в папке server)');
+      throw new Error('The server is not running (run npm start in the server folder)');
     }
     const data = await r.json();
-    if (!r.ok) throw new Error(data.error || `Сервер ответил ${r.status}`);
+    if (!r.ok) throw new Error(data.error || `The server responded with ${r.status}`);
     await applyAndSave(tabId, url, data.spec, data.seconds);
   } finally {
     clearInterval(keepAlive);
@@ -117,7 +117,7 @@ async function sendToOffscreen(msg) {
     } catch { /* not ready yet */ }
     await new Promise((r) => setTimeout(r, 150));
   }
-  throw new Error('Не удалось запустить локальную модель');
+  throw new Error('Could not start the local model');
 }
 
 // ---------- Main flow ----------
@@ -130,7 +130,7 @@ async function redesign({ tabId, url, engine, force }) {
       return;
     }
   }
-  notify({ type: 'design-progress', tabId, text: 'Читаю страницу...' });
+  notify({ type: 'design-progress', tabId, text: 'Reading the page...' });
   // The local model has a 4096-token context window, so it gets a shorter outline.
   const outline = await runInTab(tabId, 'buildOutline', engine === 'local' ? 3500 : 7000);
   if (engine === 'local') {

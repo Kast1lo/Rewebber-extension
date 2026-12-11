@@ -20,21 +20,21 @@ async function run(fn, ...args) {
 }
 
 const safe = (handler) => async () => {
-  try { await handler(); } catch (e) { status('Не получилось: ' + e.message); }
+  try { await handler(); } catch (e) { status('Failed: ' + e.message); }
 };
 
 document.getElementById('cleanup').onclick = safe(async () => {
-  status(`Скрыто элементов: ${await run('cleanup')}`);
+  status(`Hidden elements: ${await run('cleanup')}`);
 });
 
 document.getElementById('dark').onclick = safe(async () => {
-  status((await run('toggleDark')) ? 'Тёмная тема включена' : 'Тёмная тема выключена');
+  status((await run('toggleDark')) ? 'Dark theme on' : 'Dark theme off');
 });
 
 document.getElementById('undo').onclick = safe(async () => {
   await run('undo');
   await chrome.scripting.executeScript({ target: { tabId: currentTab.id }, func: () => window.__rwReader?.close() });
-  status('Всё вернули как было');
+  status('Everything is back as it was');
 });
 
 // ---------- Clean view ----------
@@ -43,13 +43,13 @@ document.getElementById('reader').onclick = safe(async () => {
   const res = await chrome.runtime.sendMessage({ type: 'toggle-reader', tabId: tab.id });
   if (res?.error) throw new Error(res.error);
   if (res?.ok) window.close(); // get out of the way of the article
-  else status('Здесь нет статьи. Чистый вид работает на страницах со статьями и новостями.');
+  else status('No article here. Clean view works on article and news pages.');
 });
 
 // ---------- Redesign ----------
 async function redesign(engine) {
   const tab = await activeTab();
-  status('Начинаю... Окно можно закрыть, дизайн применится сам.');
+  status('Starting... You can close this window, the design will apply on its own.');
   await chrome.runtime.sendMessage({
     type: 'redesign', engine, tabId: tab.id, url: tab.url, force: document.getElementById('force').checked,
   });
@@ -58,7 +58,7 @@ async function redesign(engine) {
 document.getElementById('fix').onclick = safe(() => redesign('server'));
 document.getElementById('local').onclick = safe(() => redesign('local'));
 
-const SITE_TYPES = { news: 'новости', blog: 'блог', shop: 'магазин', forum: 'форум', docs: 'документация', video: 'видео', service: 'сервис', other: 'сайт' };
+const SITE_TYPES = { news: 'news', blog: 'blog', shop: 'shop', forum: 'forum', docs: 'docs', video: 'video', service: 'service', other: 'site' };
 
 chrome.runtime.onMessage.addListener((msg) => {
   if (!currentTab || msg.tabId !== currentTab.id) return;
@@ -66,9 +66,9 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === 'design-error') status(msg.error);
   if (msg.type === 'design-applied') {
     const s = msg.stats;
-    const how = msg.cached ? 'сохранённый дизайн' : `за ${msg.seconds.toFixed(0)} с`;
-    const main = s.mainFound ? '' : ' Основной текст не найден, дизайн применён ко всей странице.';
-    status(`Готово (${how}): ${SITE_TYPES[s.siteType] || 'сайт'}, скрыто ${s.hidden}.${main}`);
+    const how = msg.cached ? 'saved design' : `in ${msg.seconds.toFixed(0)} s`;
+    const main = s.mainFound ? '' : ' Main text not found, so the design was applied to the whole page.';
+    status(`Done (${how}): ${SITE_TYPES[s.siteType] || 'site'}, ${s.hidden} hidden.${main}`);
   }
 });
 
