@@ -3,12 +3,21 @@
   "name": "Rewebber",
   "version": "0.1.0",
   "description": "Делает неудобные сайты чище и понятнее в один клик.",
-  "permissions": ["activeTab", "scripting", "offscreen", "storage"],
-  "host_permissions": ["http://localhost:8787/*"],
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "offscreen",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost:8787/*"
+  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
-  "background": { "service_worker": "background.js" },
+  "background": {
+    "service_worker": "background.js"
+  },
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -21,6 +30,24 @@
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "fonts/*.woff2"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "commands": {
+    "toggle-reader": {
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
+      "description": "Чистый вид: открыть или закрыть"
     }
   }
 }

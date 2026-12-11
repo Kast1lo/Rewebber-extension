@@ -13,17 +13,26 @@
     button:disabled { opacity: .5; cursor: wait; }
     #status { min-height: 20px; font-size: 13px; color: #6e6e73; margin-top: 4px; }
     label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #6e6e73; margin: -2px 0 10px; }
+    .key { float: right; font-size: 11px; opacity: .75; margin-top: 2px; }
+    #status:empty { display: none; }
+    #status { margin: 0 0 8px; }
+    details { margin-top: 6px; border-top: 1px solid #e5e5ea; padding-top: 8px; }
+    summary { font-size: 12px; color: #6e6e73; cursor: pointer; margin-bottom: 8px; }
   </style>
 </head>
 <body>
   <h1>Rewebber</h1>
-  <button id="fix" class="primary">✨ Переделать дизайн (ИИ)</button>
-  <button id="local">💻 Переделать на этом устройстве (бета)</button>
-  <label><input type="checkbox" id="force"> новый дизайн, не брать сохранённый</label>
+  <button id="reader" class="primary">📖 Чистый вид <span class="key">Alt+Shift+R</span></button>
   <button id="cleanup">🧹 Убрать рекламу и попапы</button>
   <button id="dark">🌙 Тёмная тема</button>
   <button id="undo">↩️ Отменить всё</button>
   <div id="status"></div>
+  <details>
+    <summary>Эксперимент: ИИ-переделка сайта</summary>
+    <button id="fix">✨ Переделать дизайн (ИИ)</button>
+    <button id="local">💻 Переделать на этом устройстве</button>
+    <label><input type="checkbox" id="force"> новый дизайн, не брать сохранённый</label>
+  </details>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -33,7 +33,17 @@ document.getElementById('dark').onclick = safe(async () => {
 
 document.getElementById('undo').onclick = safe(async () => {
   await run('undo');
+  await chrome.scripting.executeScript({ target: { tabId: currentTab.id }, func: () => window.__rwReader?.close() });
   status('Всё вернули как было');
+});
+
+// ---------- Clean view ----------
+document.getElementById('reader').onclick = safe(async () => {
+  const tab = await activeTab();
+  const res = await chrome.runtime.sendMessage({ type: 'toggle-reader', tabId: tab.id });
+  if (res?.error) throw new Error(res.error);
+  if (res?.ok) window.close(); // get out of the way of the article
+  else status('Здесь нет статьи. Чистый вид работает на страницах со статьями и новостями.');
 });
 
 // ---------- Redesign ----------

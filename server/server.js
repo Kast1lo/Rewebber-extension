@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import provider from './providers/index.js';
-import { SYSTEM_PROMPT, SCHEMA, userMessage } from '../shared/design-prompt.js';
+import { SYSTEM_PROMPT, VISION_NOTE, SCHEMA, userMessage } from '../shared/design-prompt.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -17,7 +17,7 @@ function readBody(req) {
     let data = '';
     req.on('data', (c) => {
       data += c;
-      if (data.length > 1e6) reject(new Error('Слишком большой запрос'));
+      if (data.length > 8e6) reject(new Error('Слишком большой запрос')); // screenshots are a few hundred KB
     });
     req.on('end', () => resolve(data));
     req.on('error', reject);
@@ -53,20 +53,23 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: 'Не найдено' });
     }
 
-    const { url, outline } = JSON.parse(await readBody(req));
+    const { url, outline, image } = JSON.parse(await readBody(req));
     if (!url || !outline) return send(res, 400, { error: 'Нужны url и outline' });
 
     const host = new URL(url).hostname;
-    console.log(`[ИИ] ${host} — дизайнер думает (${provider.name})...`);
+    const hasImage = typeof image === 'string' && image.length > 100;
+    console.log(`[ИИ] ${host} — дизайнер думает${hasImage ? ' (со скриншотом)' : ''}...`);
     const started = Date.now();
     const spec = await provider.generate({
       system: SYSTEM_PROMPT,
+      visionNote: VISION_NOTE, // added by the provider only if a vision model really sees the image
       user: userMessage(url, String(outline).slice(0, MAX_OUTLINE)),
       schema: SCHEMA,
+      image: hasImage ? image : null,
     });
     if (!spec || typeof spec !== 'object') throw new Error('Модель вернула не JSON');
     const seconds = (Date.now() - started) / 1000;
-    console.log(`[ИИ] ${host} — готово за ${seconds.toFixed(1)} с: ${spec.siteType}, ${spec.font}/${spec.width}, акцент ${spec.palette?.accent}`);
+    console.log(`[ИИ] ${host} — готово за ${seconds.toFixed(1)} с: ${spec.siteType}, ${spec.font}/${spec.width}/${spec.baseSize}px`);
     send(res, 200, { spec, seconds });
   } catch (err) {
     console.error(err);

@@ -23,15 +23,58 @@ async function runInTab(tabId, fn, ...args) {
   return res.result;
 }
 
+// ---------- Clean view ----------
+async function toggleReader(tabId) {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['dist/reader.js'] });
+  const [res] = await chrome.scripting.executeScript({ target: { tabId }, func: () => window.__rwReader.toggle() });
+  return res.result;
+}
+
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  if (command !== 'toggle-reader' || !tab?.id) return;
+  try {
+    await toggleReader(tab.id);
+  } catch (e) {
+    console.warn('Clean view failed:', e); // e.g. browser pages where extensions can't run
+  }
+});
+
 async function applyAndSave(tabId, url, spec, seconds) {
   const { portable, stats } = await runInTab(tabId, 'applyDesign', spec);
   await chrome.storage.local.set({ [pageKey(url)]: portable });
   notify({ type: 'design-applied', tabId, seconds, stats });
 }
 
+// ---------- Screenshot for the vision model ----------
+// Captures the visible part of the tab with numbered block marks, downscaled to keep the model fast.
+async function captureMarked(tabId) {
+  const tab = await chrome.tabs.get(tabId);
+  await runInTab(tabId, 'showMarks');
+  let dataUrl;
+  try {
+    dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 80 });
+  } finally {
+    await runInTab(tabId, 'hideMarks');
+  }
+  const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
+  const scale = Math.min(1, 1024 / bitmap.width);
+  const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.75 })).arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
 // ---------- Server engine ----------
 async function designOnServer(tabId, url, outline) {
-  notify({ type: 'design-progress', tabId, text: 'ИИ-дизайнер думает... На процессоре это до минуты.' });
+  let image = null;
+  try {
+    image = await captureMarked(tabId);
+  } catch (e) {
+    console.warn('Screenshot failed, the model will work from the outline only:', e);
+  }
+  notify({ type: 'design-progress', tabId, text: 'ИИ-дизайнер смотрит на страницу... На процессоре это может занять пару минут.' });
   // A long fetch alone doesn't keep the service worker alive; any extension API call does.
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
@@ -40,7 +83,7 @@ async function designOnServer(tabId, url, outline) {
       r = await fetch(`${SERVER}/redesign`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, outline }),
+        body: JSON.stringify({ url, outline, image }),
       });
     } catch {
       throw new Error('Сервер не запущен (npm start в папке server)');
@@ -99,6 +142,10 @@ async function redesign({ tabId, url, engine, force }) {
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg.type === 'toggle-reader') {
+    toggleReader(msg.tabId).then(sendResponse, (e) => sendResponse({ error: e.message }));
+    return true; // the answer is sent asynchronously
+  }
   if (msg.type === 'redesign') {
     sendResponse({ ok: true }); // progress and the result are reported with separate messages
     redesign(msg).catch((e) => notify({ type: 'design-error', tabId: msg.tabId, error: e.message }));

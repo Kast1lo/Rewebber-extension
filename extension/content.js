@@ -183,6 +183,36 @@ if (!window.__siteFixer) {
       return lines.join('\n');
     }
 
+    // ---------- Numbered marks for the screenshot ----------
+    // Before the screenshot, every outlined block in view gets a frame and its id, so the vision model
+    // can match what it sees with the outline ("set-of-marks"). Removed right after the capture.
+    function showMarks() {
+      hideMarks();
+      const layer = document.createElement('div');
+      layer.id = 'rw-marks';
+      layer.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none;';
+      let shown = 0;
+      for (const [id, el] of idMap) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > innerHeight || r.width < 2 || r.height < 2) continue;
+        const frame = document.createElement('div');
+        frame.style.cssText = `position:absolute;left:${r.left + scrollX}px;top:${r.top + scrollY}px;width:${r.width}px;height:${r.height}px;` +
+          'box-sizing:border-box;border:2px solid #ff00aa;';
+        const label = document.createElement('div');
+        label.textContent = id;
+        label.style.cssText = 'position:absolute;left:0;top:0;background:#ff00aa;color:#fff;font:bold 13px/1 Arial,sans-serif;padding:2px 4px;';
+        frame.appendChild(label);
+        layer.appendChild(frame);
+        shown++;
+      }
+      document.body.appendChild(layer);
+      return shown;
+    }
+
+    function hideMarks() {
+      document.getElementById('rw-marks')?.remove();
+    }
+
     // A selector that finds the same element on the next visit (ids from the outline don't survive reloads).
     function uniqueSelector(el) {
       if (!el) return '';
@@ -208,9 +238,9 @@ if (!window.__siteFixer) {
       return ['body', ...parts].join(' > ');
     }
 
-    // ---------- Turning the designer's decisions into CSS ----------
-    const HEX = /^#[0-9a-f]{6}$/i;
-    const LIGHT = { background: '#fbfbf9', surface: '#f1f0ec', text: '#1d1f23', muted: '#5d626a', accent: '#2f5fe0' };
+    // ---------- Turning the designer's decisions into a redesign ----------
+    // The site's own colors, gradients, shadows and glows are its identity: they are never replaced.
+    // The redesign changes typography, spacing and shapes, and only darkens or lightens text that is hard to read.
     const SANS = 'Inter, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif';
     const SERIF = 'Literata, "PT Serif", Georgia, "Noto Serif", "Times New Roman", serif';
     const WIDTHS = { narrow: 760, medium: 980, wide: 1240 };
@@ -224,6 +254,7 @@ if (!window.__siteFixer) {
     const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
     const clamp = (v, lo, hi, fallback) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fallback);
 
+    // ---------- Color helpers ----------
     function luminance(hex) {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
         .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -233,64 +264,94 @@ if (!window.__siteFixer) {
       const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
       return (hi + 0.05) / (lo + 0.05);
     }
+    // Background is light: black text reads better on it than white.
+    const isLight = (hex) => luminance(hex) > 0.18;
+    function parseColor(str) {
+      const m = String(str).match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
+      return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null;
+    }
+    const hexOf = (c) => '#' + [c.r, c.g, c.b].map((n) => Math.round(n).toString(16).padStart(2, '0')).join('');
+    const rgbOf = (hex) => ({ r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16) });
+    function saturation(c) {
+      const max = Math.max(c.r, c.g, c.b) / 255, min = Math.min(c.r, c.g, c.b) / 255;
+      const l = (max + min) / 2;
+      return max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
+    }
+    // t = share of b in the mix
+    function mix(a, b, t) {
+      const x = rgbOf(a), y = rgbOf(b);
+      return hexOf({ r: x.r + (y.r - x.r) * t, g: x.g + (y.g - x.g) * t, b: x.b + (y.b - x.b) * t });
+    }
+    // Same hue, only darker or lighter, until the text is readable on its background.
+    function readable(color, bg, min) {
+      if (contrast(color, bg) >= min) return color;
+      const toward = isLight(bg) ? '#000000' : '#ffffff';
+      for (let t = 0.1; t < 1; t += 0.1) {
+        const c = mix(color, toward, t);
+        if (contrast(c, bg) >= min) return c;
+      }
+      return toward;
+    }
+    // Colors of a gradient's stops.
+    const gradientStops = (image) => (String(image).match(/rgba?\([^)]+\)/g) || [])
+      .map(parseColor).filter((c) => c && c.a >= 0.5).map(hexOf);
+    function average(hexes) {
+      const cs = hexes.map(rgbOf);
+      const avg = (k) => cs.reduce((sum, c) => sum + c[k], 0) / cs.length;
+      return hexOf({ r: avg('r'), g: avg('g'), b: avg('b') });
+    }
 
-    // Small models pick unreadable colors sometimes: fix contrast instead of trusting them.
+    // The model only decides typography, spacing and shapes. Anything else in its answer is ignored.
     function normalizeDesign(spec) {
-      const p = { ...LIGHT, accent: brandColor() || LIGHT.accent };
-      for (const k of Object.keys(LIGHT)) if (HEX.test(spec.palette?.[k] || '')) p[k] = spec.palette[k];
-      const dark = luminance(p.background) < 0.35;
-      if (contrast(p.text, p.background) < 7) p.text = dark ? '#ececec' : '#1d1f23';
-      if (contrast(p.muted, p.background) < 4.5) p.muted = dark ? '#a8adb5' : '#5d626a';
-      if (contrast(p.accent, p.background) < 3.5) p.accent = dark ? '#7fa6ff' : '#2f5fe0';
-      if (contrast(p.text, p.surface) < 4.5) p.surface = p.background;
       return {
-        palette: p,
         font: pick(spec.font, ['sans', 'serif'], 'sans'),
         headingFont: pick(spec.headingFont, ['sans', 'serif'], 'sans'),
         baseSize: clamp(spec.baseSize, 15, 21, 17),
         width: pick(spec.width, Object.keys(WIDTHS), 'medium'),
         density: pick(spec.density, Object.keys(DENSITY), 'normal'),
         radius: clamp(spec.radius, 0, 16, 8),
-        sidebarMode: pick(spec.sidebarMode, ['keep', 'hide'], 'keep'),
-        headerStyle: pick(spec.headerStyle, ['minimal', 'solid', 'accent'], 'solid'),
         siteType: typeof spec.siteType === 'string' ? spec.siteType : 'other',
       };
     }
 
-    function buildCss(d, layout) {
-      const p = d.palette;
+    // The site's own colors, used only for the few things we add (text selection, quote line).
+    function siteColors({ records, pageBg }) {
+      const background = hexOf(pageBg);
+      const links = new Map();
+      for (const r of records) {
+        if (!r.isLink || !r.textLen || !r.color || saturation(r.color) < 0.3) continue;
+        const hex = hexOf(r.color);
+        links.set(hex, (links.get(hex) || 0) + r.textLen);
+      }
+      const topLink = [...links].sort((a, b) => b[1] - a[1])[0]?.[0];
+      const accent = brandColor() || topLink || (isLight(background) ? '#2f5fe0' : '#7fa6ff');
+      return { background, accent };
+    }
+
+    function buildCss(d, layout, colors) {
       const dn = DENSITY[d.density];
       const font = d.font === 'serif' ? SERIF : SANS;
       const hfont = d.headingFont === 'serif' ? SERIF : SANS;
-      const onAccent = contrast('#ffffff', p.accent) >= 4.5 ? '#ffffff' : '#111111';
-      const border = `color-mix(in srgb, ${p.text} 14%, ${p.background})`;
+      const onAccent = contrast('#ffffff', colors.accent) >= 4.5 ? '#ffffff' : '#111111';
+      // Lines we add take the color of the text around them, so they fit any background.
+      const line = 'color-mix(in srgb, currentColor 18%, transparent)';
       const r = `${d.radius}px`;
-      const header = {
-        minimal: `background: ${p.background} !important; color: ${p.text} !important; border-bottom: 1px solid ${border} !important;`,
-        solid: `background: ${p.surface} !important; color: ${p.text} !important;`,
-        accent: `background: ${p.accent} !important; color: ${onAccent} !important;`,
-      }[d.headerStyle];
       const R = (role) => `html.rw-on [${ROLE}="${role}"]`;
       return `
-html.rw-on { background: ${p.background} !important; }
-html.rw-on body { background: ${p.background} !important; color: ${p.text} !important; font-family: ${font} !important;
-  font-size: ${d.baseSize}px !important; line-height: ${dn.lh} !important; }
-html.rw-on :where(body *:not(i, code, pre, kbd, samp, [class*="icon"], [class*="fa-"], [class*="material"])) { font-family: inherit !important; }
-html.rw-on :where(body *:not(button, input, select, textarea, mark, img, video, picture, canvas, iframe)) {
-  background-color: transparent !important; color: inherit !important; border-color: ${border} !important; box-shadow: none !important; text-shadow: none !important; }
-html.rw-on :where(a) { color: ${p.accent} !important; text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
-html.rw-on :where(h1, h2, h3, h4, h5, h6) { font-family: ${hfont} !important; line-height: 1.25 !important; letter-spacing: -0.01em !important; font-weight: 700 !important; }
-html.rw-on :where(small, figcaption, time, [class*="date"], [class*="meta"], [class*="caption"]) { color: ${p.muted} !important; }
+html.rw-on body { font-family: ${font} !important; }
+html.rw-on :where(body *:not(i, code, pre, kbd, samp, [class*="icon"], [class*="fa-"], [class*="material"], [class*="mdi"])) { font-family: inherit !important; }
+html.rw-on :where(a) { text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+html.rw-on :where(h1, h2, h3, h4, h5, h6) { font-family: ${hfont} !important; line-height: 1.25 !important; letter-spacing: -0.01em !important; }
 html.rw-on :where(img, video) { border-radius: ${r} !important; }
 html.rw-on :where(table) { border-collapse: collapse !important; }
-html.rw-on :where(th, td) { border-bottom: 1px solid ${border} !important; padding: 0.5em 0.75em !important; }
+html.rw-on :where(th, td) { border-bottom: 1px solid ${line} !important; padding: 0.5em 0.75em !important; }
 html.rw-on :where(input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"]), select, textarea) {
-  background: ${p.surface} !important; color: ${p.text} !important; border: 1px solid ${border} !important; border-radius: ${r} !important; padding: 0.5em 0.7em !important; }
+  border-radius: ${r} !important; padding: 0.5em 0.7em !important; }
 html.rw-on :where(button, input[type="submit"], input[type="button"]) { border-radius: ${r} !important; font-family: inherit !important; }
-html.rw-on :where(button[type="submit"], input[type="submit"]) { background: ${p.accent} !important; color: ${onAccent} !important; border: none !important; padding: 0.55em 1.1em !important; font-weight: 600 !important; }
-html.rw-on ::selection { background: ${p.accent}; color: ${onAccent}; }
+html.rw-on :where(button[type="submit"], input[type="submit"]) { padding: 0.55em 1.1em !important; font-weight: 600 !important; }
+html.rw-on ::selection { background: ${colors.accent}; color: ${onAccent}; }
 
-${R('main')} { padding: clamp(12px, 2.5vw, ${dn.pad}px) !important; box-sizing: border-box !important; background: ${p.background} !important; }
+${R('main')} { padding: clamp(12px, 2.5vw, ${dn.pad}px) !important; box-sizing: border-box !important; }
 ${layout.freeMain
     // Nothing beside the main block: center it, never narrower than it was on the site.
     ? `${R('main')} { max-width: ${Math.max(layout.mainWidth, WIDTHS[d.width])}px !important; width: 100% !important;
@@ -298,26 +359,149 @@ ${layout.freeMain
     // Columns stay next to it: keep the site's own width, or the layout breaks.
     : ''}
 ${R('main')} :where(p, li, blockquote, h1, h2, h3, h4) { max-width: ${MEASURE[d.width]} !important; }
-${R('main')} :where(p, li, dd, blockquote) { font-size: ${d.baseSize}px !important; }
 ${R('main')} :where(p) { margin: 0 0 ${dn.para} !important; }
-${R('main')} :where(h1) { font-size: 2.1em !important; margin: 0.3em 0 0.6em !important; }
-${R('main')} :where(h2) { font-size: 1.55em !important; margin: 1.5em 0 0.5em !important; }
-${R('main')} :where(h3) { font-size: 1.25em !important; margin: 1.3em 0 0.4em !important; }
+${R('main')} :where(h1) { margin: 0.3em 0 0.6em !important; }
+${R('main')} :where(h2) { margin: 1.5em 0 0.5em !important; }
+${R('main')} :where(h3) { margin: 1.3em 0 0.4em !important; }
 ${R('main')} :where(img, video) { max-width: 100% !important; height: auto !important; }
-${R('main')} :where(blockquote) { border-left: 3px solid ${p.accent} !important; margin: 1.2em 0 !important; padding: 0.2em 0 0.2em 1em !important; color: ${p.muted} !important; }
+${R('main')} :where(blockquote) { border-left: 3px solid ${colors.accent} !important; margin: 1.2em 0 !important; padding: 0.2em 0 0.2em 1em !important; }
 
-${R('header')} { ${header} padding-top: 12px !important; padding-bottom: 12px !important; }
-${R('header')} a, ${R('nav')} a { color: inherit !important; text-decoration: none !important; }
+${R('header')} { padding-top: 12px !important; padding-bottom: 12px !important; }
+${R('header')} a, ${R('nav')} a { text-decoration: none !important; }
 ${R('nav')} a { padding: 0.35em 0.7em !important; border-radius: ${r} !important; font-weight: 500 !important; }
-${R('nav')} a:hover { background: color-mix(in srgb, ${p.accent} 14%, transparent) !important; }
-${R('footer')} { background: ${p.surface} !important; color: ${p.muted} !important; font-size: 0.92em !important; padding: ${dn.pad}px !important; }
-${d.sidebarMode === 'hide'
-    ? `${R('sidebar')} { display: none !important; }`
-    : `${R('sidebar')} { background: ${p.surface} !important; border-radius: ${r} !important; padding: 16px !important; box-sizing: border-box !important; }`}
+${R('nav')} a:hover { background: color-mix(in srgb, currentColor 12%, transparent) !important; }
+${R('footer')} { font-size: 0.92em !important; padding: ${dn.pad}px !important; }
+${R('sidebar')} { border-radius: ${r} !important; }
 `;
     }
 
+    // ---------- Improving the existing design instead of wiping it ----------
+    // All changes go into inline styles and the originals are kept for undo.
+    const styleBackup = new Map();
+    function setStyle(el, prop, value) {
+      if (!styleBackup.has(el)) styleBackup.set(el, el.getAttribute('style'));
+      el.style.setProperty(prop, value, 'important');
+    }
+    function restoreStyles() {
+      for (const [el, original] of styleBackup) {
+        if (original === null) el.removeAttribute('style'); else el.setAttribute('style', original);
+      }
+      styleBackup.clear();
+    }
+
+    const NO_PAINT = new Set(['IMG', 'VIDEO', 'CANVAS', 'PICTURE', 'IFRAME', 'SVG', 'svg', 'OBJECT', 'EMBED']);
+    const FORM_FIELD = /^(INPUT|SELECT|TEXTAREA|BUTTON)$/;
+
+    // Read everything before writing anything: our changes would distort later measurements.
+    function readPage() {
+      const records = [];
+      for (const el of document.body.querySelectorAll('*')) {
+        if (records.length > 15000) break;
+        if (SKIP.has(el.tagName) || NO_PAINT.has(el.tagName) || el.closest('svg') || el.hasAttribute(HIDDEN) || el.id === 'rw-marks') continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none') continue;
+        let textLen = 0;
+        for (const n of el.childNodes) if (n.nodeType === Node.TEXT_NODE) textLen += n.textContent.trim().length;
+        const r = el.getBoundingClientRect();
+        const sides = ['Top', 'Right', 'Bottom', 'Left'].map((s) => parseFloat(cs[`border${s}Width`]) || 0);
+        records.push({
+          el,
+          bg: parseColor(cs.backgroundColor), bgImage: cs.backgroundImage,
+          color: parseColor(cs.color), fontSize: parseFloat(cs.fontSize), lineHeight: parseFloat(cs.lineHeight),
+          fontWeight: parseInt(cs.fontWeight, 10) || 400,
+          border: sides.some((w) => w > 0), borderThin: Math.max(...sides) <= 1,
+          borderColor: parseColor(cs[`border${['Top', 'Right', 'Bottom', 'Left'][sides.findIndex((w) => w > 0)]}Color`]),
+          radius: cs.borderTopLeftRadius, w: r.width, h: r.height, textLen,
+          isLink: Boolean(el.closest('a')), overflowVisible: cs.overflowY === 'visible',
+          // Text shadows are inherited, so this also covers text inside glowing blocks.
+          glow: cs.textShadow !== 'none',
+        });
+      }
+      const bodyCs = getComputedStyle(document.body);
+      const page = parseColor(bodyCs.backgroundColor);
+      const htmlBg = parseColor(getComputedStyle(document.documentElement).backgroundColor);
+      return {
+        records,
+        pageBg: page && page.a > 0.5 ? page : htmlBg && htmlBg.a > 0.5 ? htmlBg : { r: 255, g: 255, b: 255, a: 1 },
+        pageImage: /url\(/.test(bodyCs.backgroundImage),
+      };
+    }
+
+    // Cards and panels get the designer's rounding; full-width bars (header, menu strips) stay square.
+    function roundCorners(r, d) {
+      if (d.radius > 0 && r.radius === '0px' && r.w * r.h >= 3000 && r.w < innerWidth * 0.95) {
+        setStyle(r.el, 'border-radius', `${Math.min(d.radius, r.h / 2)}px`);
+      }
+    }
+
+    function polish(d, colors, { records, pageImage }) {
+      const byEl = new Map(records.map((r) => [r.el, r]));
+      // The colors behind an element (several for a gradient), or null when it is a picture:
+      // text over pictures is left as designed.
+      const behindAll = (el) => {
+        for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+          const r = byEl.get(e);
+          if (!r) continue;
+          if (/url\(/.test(r.bgImage)) return null;
+          if (/gradient/.test(r.bgImage)) { const stops = gradientStops(r.bgImage); if (stops.length) return stops; }
+          if (r.bg && r.bg.a >= 0.5) return [hexOf(r.bg)];
+        }
+        return pageImage ? null : [colors.background];
+      };
+      const behind = (el) => { const all = behindAll(el); return all && average(all); };
+
+      for (const r of records) {
+        // Blocks that stand out (own background, gradient or frame) get the designer's rounding.
+        const own = r.bg && r.bg.a >= 0.5 ? hexOf(r.bg) : null;
+        if ((own && own !== behind(r.el.parentElement)) || r.border || /gradient/.test(r.bgImage)) roundCorners(r, d);
+
+        // Harsh thin gray frames become soft. Colored or thick frames are part of the design and stay.
+        if (r.border && r.borderThin && r.borderColor && r.borderColor.a >= 0.5 &&
+            saturation(r.borderColor) < 0.15 && !FORM_FIELD.test(r.el.tagName)) {
+          const bg = own || behind(r.el.parentElement);
+          if (bg) setStyle(r.el, 'border-color', mix(bg, isLight(bg) ? '#000000' : '#ffffff', 0.13));
+        }
+
+        // Text: same color, only darker or lighter if it is hard to read. Glowing text is left as designed.
+        if (!r.textLen || !r.color || r.glow) continue;
+        const bgs = behindAll(r.el);
+        if (!bgs) continue;
+        const bg = average(bgs);
+        const shown = r.color.a < 1 ? mix(bg, hexOf(r.color), r.color.a) : hexOf(r.color);
+        // Colored buttons, badges and banners are brand elements: their text only has to be legible.
+        // Gray text on a plain background is the classic unreadable case and must meet the full norm.
+        const branded = bgs.some((h) => saturation(rgbOf(h)) >= 0.35);
+        const large = r.fontSize >= 24 || (r.fontSize >= 18.5 && r.fontWeight >= 700);
+        const min = branded || large ? 3 : 4.5;
+        if (Math.max(...bgs.map((h) => contrast(shown, h))) >= min) continue;
+        setStyle(r.el, 'color', readable(shown, bg, min));
+      }
+    }
+
+    // Small text grows to the designer's size; headings grow less. Never shrinks anything.
+    function retype(d, { records }) {
+      const weight = new Map();
+      for (const r of records) if (r.textLen) weight.set(Math.round(r.fontSize), (weight.get(Math.round(r.fontSize)) || 0) + r.textLen);
+      if (!weight.size) return;
+      const dominant = [...weight.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      const factor = Math.min(1.6, Math.max(1, d.baseSize / dominant));
+      const lh = DENSITY[d.density].lh;
+      for (const r of records) {
+        if (!r.textLen) continue;
+        const size = r.fontSize <= dominant * 1.25 ? r.fontSize * factor : r.fontSize * (1 + (factor - 1) * 0.5);
+        if (size - r.fontSize >= 0.5) setStyle(r.el, 'font-size', `${size.toFixed(1)}px`);
+        if (r.textLen > 60 && !/^H[1-6]$/.test(r.el.tagName) && !(r.lineHeight >= size * 1.4)) setStyle(r.el, 'line-height', String(lh));
+      }
+      // Fixed-height boxes would now overflow: let them grow with their text.
+      const overflowing = records.filter((r) => r.overflowVisible && r.h > 0 && r.el.scrollHeight > r.el.clientHeight + 2);
+      for (const r of overflowing) {
+        setStyle(r.el, 'height', 'auto');
+        setStyle(r.el, 'min-height', `${Math.round(r.h)}px`);
+      }
+    }
+
     function clearDesign() {
+      restoreStyles();
       document.querySelectorAll(`[${ROLE}]`).forEach((el) => el.removeAttribute(ROLE));
       document.getElementById(DESIGN_STYLE)?.remove();
       document.documentElement.classList.remove('rw-on');
@@ -440,21 +624,28 @@ ${d.sidebarMode === 'hide'
 
       for (const [role, els] of Object.entries(roles)) els.forEach((el) => el.setAttribute(ROLE, role));
 
+      // Only real ads go away. Everything else stays and gets redesigned.
+      const adLike = (el) => el.matches(AD_SELECTORS) || el.tagName === 'IFRAME' ||
+        ((el.innerText || '').length < 300 && /реклам|advert|sponsor|партн[её]рск/i.test(el.innerText || ''));
       const junk = (Array.isArray(spec.junk) ? spec.junk : []).map(resolve)
-        .filter((el) => usable(el) && el !== main && !el.hasAttribute(ROLE) && !isTooImportant(el, total) && !isFunctional(el));
+        .filter((el) => usable(el) && el !== main && !el.hasAttribute(ROLE) && !isTooImportant(el, total) && !isFunctional(el) && adLike(el));
       junk.forEach(hide);
       const ads = hideAds(total) + hidePopups(total);
 
+      const snapshot = readPage(); // before any of our styles apply
       const style = document.createElement('style');
       style.id = DESIGN_STYLE;
       // Measure before our styles apply: the main block must never end up narrower than on the original site.
       const layout = {
         mainWidth: main ? Math.round(main.getBoundingClientRect().width) : 0,
-        freeMain: design.sidebarMode === 'hide' || roles.sidebar.length === 0,
+        freeMain: roles.sidebar.length === 0,
       };
-      style.textContent = buildCss(design, layout);
+      const colors = siteColors(snapshot);
+      style.textContent = buildCss(design, layout, colors);
       document.documentElement.appendChild(style);
       document.documentElement.classList.add('rw-on', 'sf-unlock');
+      polish(design, colors, snapshot);
+      retype(design, snapshot);
       watchForLateJunk();
 
       // Selector form of the design, saved so the next visit applies it without the AI.
@@ -469,7 +660,7 @@ ${d.sidebarMode === 'hide'
       };
       return {
         portable,
-        stats: { siteType: design.siteType, hidden: junk.length + ads, mainFound: Boolean(main), accent: design.palette.accent },
+        stats: { siteType: design.siteType, hidden: junk.length + ads, mainFound: Boolean(main), accent: colors.accent },
       };
     }
 
@@ -481,6 +672,6 @@ ${d.sidebarMode === 'hide'
       document.documentElement.classList.remove('sf-unlock', 'sf-dark');
     }
 
-    return { cleanup, toggleDark, buildOutline, applyDesign, undo };
+    return { cleanup, toggleDark, buildOutline, showMarks, hideMarks, applyDesign, undo };
   })();
 }
