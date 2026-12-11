@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { width: 260px; margin: 0; padding: 14px; font: 14px/1.4 system-ui, sans-serif; color: #1d1d1f; }
+    h1 { font-size: 16px; margin: 0 0 12px; }
+    button { display: block; width: 100%; margin: 0 0 8px; padding: 9px 12px; border: 1px solid #d2d2d7;
+             border-radius: 8px; background: #fff; font: inherit; text-align: left; cursor: pointer; }
+    button:hover { background: #f5f5f7; }
+    button.primary { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+    button.primary:hover { background: #2559c4; }
+    button:disabled { opacity: .5; cursor: wait; }
+    #status { min-height: 20px; font-size: 13px; color: #6e6e73; margin-top: 4px; }
+    label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #6e6e73; margin: -2px 0 10px; }
+  </style>
+</head>
+<body>
+  <h1>Rewebber</h1>
+  <button id="fix" class="primary">✨ Переделать дизайн (ИИ)</button>
+  <button id="local">💻 Переделать на этом устройстве (бета)</button>
+  <label><input type="checkbox" id="force"> новый дизайн, не брать сохранённый</label>
+  <button id="cleanup">🧹 Убрать рекламу и попапы</button>
+  <button id="dark">🌙 Тёмная тема</button>
+  <button id="undo">↩️ Отменить всё</button>
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

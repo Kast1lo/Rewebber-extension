@@ -1,0 +1,7 @@
+node_modules/
+# Build output: created by `npm run build`
+extension/dist/
+# Old server cache (may contain visited sites) and logs
+server/cache.json
+*.log
+.DS_Store

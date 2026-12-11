@@ -1,0 +1,13 @@
+{
+  "name": "rewebber",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild extension-src/offscreen.js --bundle --format=esm --platform=browser --outfile=extension/dist/offscreen.js"
+  },
+  "devDependencies": {
+    "@mlc-ai/web-llm": "^0.2.89",
+    "esbuild": "^0.28.2"
+  }
+}

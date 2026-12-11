@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rewebber — сайты без баннеров, попапов и рекламы</title>
+  <meta name="description" content="Расширение для браузера: убирает баннеры, всплывающие окна и рекламу с любого сайта по одной кнопке.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #13204a;
+      --ink-soft: #4a5679;
+      --muted: #8a93ad;
+      --blue: #2f5fe0;
+      --blue-deep: #2448b8;
+      --sky: #e4ecff;
+      --spark: #ffd84d;
+      --paper: #fbfcff;
+      --line: #d5ddf0;
+      --display: "Unbounded", "Arial Black", sans-serif;
+      --text: "Onest", system-ui, sans-serif;
+      --wrap: 1120px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 var(--text); }
+    a { color: var(--blue); }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 4px; }
+    .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
+    h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: 1.15; margin: 0; letter-spacing: -0.01em; }
+    h2 { font-size: clamp(28px, 4vw, 40px); margin-bottom: 20px; }
+    h3 { font-size: 19px; font-weight: 500; margin-bottom: 8px; }
+    p { margin: 0 0 1em; }
+    section { padding: 96px 0; }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 12px;
+           font: 600 17px/1 var(--text); text-decoration: none; border: 2px solid transparent; cursor: pointer; }
+    .btn-main { background: var(--blue); color: #fff; }
+    .btn-main:hover { background: var(--blue-deep); }
+    .btn-ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+    .btn-ghost:hover { border-color: var(--ink-soft); }
+
+    /* Header */
+    header { padding: 20px 0; }
+    header .wrap { display: flex; align-items: center; gap: 32px; }
+    .logo { display: flex; align-items: center; gap: 10px; font: 700 20px var(--display); color: var(--ink); text-decoration: none; }
+    .logo img { width: 34px; height: 34px; }
+    header nav { display: flex; gap: 24px; margin-left: auto; }
+    header nav a { color: var(--ink-soft); text-decoration: none; font-weight: 500; }
+    header nav a:hover { color: var(--ink); }
+    header .btn { padding: 10px 18px; font-size: 15px; }
+
+    /* Hero */
+    .hero { padding: 56px 0 96px; }
+    .hero h1 { font-size: clamp(36px, 6.4vw, 76px); max-width: 15ch; }
+    .hero-lead { font-size: 20px; color: var(--ink-soft); max-width: 46ch; margin: 24px 0 32px; }
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+    .hero-note { color: var(--muted); font-size: 15px; }
+
+    /* Demo: a fake browser with a cluttered page */
+    .demo { margin-top: 64px; }
+    .browser { border: 2px solid var(--ink); border-radius: 18px; overflow: hidden; background: #fff;
+               box-shadow: 0 24px 0 -12px var(--sky); }
+    .bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 2px solid var(--ink); background: #f3f5fb; }
+    .dots { display: flex; gap: 6px; }
+    .dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
+    .url { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 14px; border-radius: 8px; background: #fff; color: var(--ink-soft); font-size: 14px; }
+    .spark-btn { position: relative; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 9px; background: none; cursor: pointer; }
+    .spark-btn img { width: 36px; height: 36px; display: block; }
+    .spark-btn::after { content: ""; position: absolute; inset: -5px; border: 3px solid var(--spark); border-radius: 13px;
+                        animation: ping 1.8s ease-out infinite; }
+    .demo.clean .spark-btn::after { display: none; }
+    @keyframes ping { 0% { opacity: 1; transform: scale(.9); } 80%, 100% { opacity: 0; transform: scale(1.25); } }
+
+    .page { position: relative; height: 520px; overflow: hidden; }
+    .page-inner { display: grid; grid-template-columns: 1fr 230px; gap: 24px; padding: 24px 28px;
+                  transition: grid-template-columns .5s ease, padding .5s ease; }
+    .article { font-size: 15px; color: #333; transition: font-size .5s ease; }
+    .article h4 { font: 700 24px/1.25 Georgia, serif; margin: 0 0 12px; color: #111; transition: font-size .5s ease; }
+    .article p { margin-bottom: .8em; }
+
+    .junk { transition: opacity .35s ease, transform .35s ease; }
+    .ad-top { background: repeating-linear-gradient(45deg, #ff4d4f, #ff4d4f 14px, #ff7a45 14px, #ff7a45 28px);
+              color: #fff; font: 800 18px/1 Arial, sans-serif; text-align: center; padding: 18px; margin-bottom: 16px;
+              text-shadow: 0 2px 0 #a61d24; max-height: 80px; transition: opacity .35s, max-height .5s .2s, padding .5s .2s, margin .5s .2s; }
+    .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .side .ad { border-radius: 4px; padding: 14px; font: 700 15px/1.3 Arial, sans-serif; color: #fff; }
+    .ad.violet { background: #8e2de2; }
+    .ad.orange { background: #ff8a00; color: #3a1d00; }
+    .ad.video { background: #111; height: 130px; display: grid; place-items: center; font-size: 13px; color: #ddd; }
+    .ad small { display: block; font-weight: 400; margin-top: 6px; opacity: .85; }
+
+    .modal-bg { position: absolute; inset: 0; background: rgba(10, 14, 30, .55); display: grid; place-items: center; }
+    .modal { width: min(340px, 86%); background: #fff; border-radius: 10px; padding: 24px; text-align: center; font-family: Arial, sans-serif; }
+    .modal b { display: block; font-size: 20px; margin-bottom: 8px; color: #e5484d; }
+    .modal .fake-input { border: 1px solid #ccc; border-radius: 6px; padding: 10px; color: #999; margin: 14px 0 10px; text-align: left; font-size: 14px; }
+    .modal .fake-btn { background: #e5484d; color: #fff; border-radius: 6px; padding: 10px; font-weight: 700; }
+    .modal .tiny { font-size: 11px; color: #aaa; margin-top: 10px; }
+    .cookie { position: absolute; left: 0; right: 0; bottom: 0; background: #1f1f1f; color: #eee; padding: 14px 20px;
+              display: flex; gap: 16px; align-items: center; justify-content: space-between; font: 13px/1.4 Arial, sans-serif; }
+    .cookie span:last-child { background: #3ddc84; color: #000; padding: 8px 14px; border-radius: 4px; font-weight: 700; white-space: nowrap; }
+
+    /* Clean state */
+    .demo.clean .junk { opacity: 0; transform: scale(.96); pointer-events: none; }
+    .demo.clean .ad-top { max-height: 0; padding: 0; margin: 0; }
+    .demo.clean .page-inner { grid-template-columns: 1fr 0px; gap: 0; padding: 40px max(28px, calc(50% - 330px)); }
+    .demo.clean .article { font-size: 17px; line-height: 1.75; color: #1d1d1f; }
+    .demo.clean .article h4 { font-size: 30px; }
+
+    .demo-caption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 28px; }
+    .demo-caption p { margin: 0; color: var(--ink-soft); }
+
+    /* What disappears */
+    .gone ul { list-style: none; padding: 0; margin: 40px 0 0; }
+    .gone li { font: 500 clamp(22px, 3.6vw, 40px)/1.35 var(--display); color: var(--muted);
+               text-decoration: line-through; text-decoration-color: var(--blue); text-decoration-thickness: .1em; }
+    .gone li + li { margin-top: 10px; }
+    .gone .after { margin-top: 40px; font-size: 20px; max-width: 50ch; }
+
+    /* Steps */
+    .steps { background: var(--sky); }
+    .steps ol { list-style: none; counter-reset: step; padding: 0; margin: 40px 0 0;
+                display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
+    .steps li { counter-increment: step; }
+    .steps li::before { content: counter(step); display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 20px;
+                        border-radius: 50%; background: var(--blue); color: #fff; font: 700 20px var(--display); }
+    .steps p { color: var(--ink-soft); }
+
+    /* AI */
+    .ai .wrap { display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: start; }
+    .ai p { color: var(--ink-soft); max-width: 52ch; }
+    .privacy { border-left: 4px solid var(--spark); padding: 4px 0 4px 24px; }
+    .privacy ul { margin: 12px 0 0; padding-left: 20px; color: var(--ink-soft); }
+    .privacy li + li { margin-top: 6px; }
+
+    /* Pricing */
+    .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 40px; border: 2px solid var(--ink); border-radius: 20px; overflow: hidden; }
+    .plan { padding: 40px; }
+    .plan .price { font: 700 44px/1 var(--display); margin: 16px 0 4px; }
+    .plan .per { color: var(--muted); margin-bottom: 24px; }
+    .plan ul { padding-left: 20px; margin: 0 0 32px; }
+    .plan li + li { margin-top: 8px; }
+    .plan-plus { background: var(--blue); color: #fff; }
+    .plan-plus .per { color: #c9d6ff; }
+    .plan-plus .btn-main { background: var(--spark); color: var(--ink); }
+    .plan-plus .btn-main:hover { background: #ffe680; }
+
+    /* FAQ */
+    .faq .wrap > * { max-width: 800px; }
+    details { border-bottom: 2px solid var(--line); padding: 20px 0; }
+    summary { font: 500 19px/1.4 var(--display); cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; color: var(--blue); font-size: 26px; line-height: 1; transition: transform .2s; }
+    details[open] summary::after { transform: rotate(45deg); }
+    details p { margin: 14px 0 0; color: var(--ink-soft); max-width: 62ch; }
+
+    /* Final CTA + footer */
+    .final { text-align: center; padding-bottom: 120px; }
+    .final h2 { max-width: 18ch; margin: 0 auto 32px; }
+    footer { border-top: 2px solid var(--line); padding: 32px 0; color: var(--muted); font-size: 15px; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; }
+    footer a { color: var(--ink-soft); }
+    footer .logo { font-size: 16px; margin-right: auto; }
+    footer .logo img { width: 26px; height: 26px; }
+
+    @media (max-width: 860px) {
+      header nav { display: none; }
+      header .btn { margin-left: auto; }
+      section { padding: 72px 0; }
+      .page { height: 460px; }
+      .page-inner { grid-template-columns: 1fr; padding: 18px; }
+      .side { display: none; }
+      .demo.clean .page-inner { grid-template-columns: 1fr; padding: 24px 18px; }
+      .steps ol, .ai .wrap, .plans { grid-template-columns: 1fr; }
+      .ai .wrap { gap: 40px; }
+      .plan { padding: 32px 24px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="logo" href="#"><img src="icon.svg" alt="">Rewebber</a>
+      <nav>
+        <a href="#how">Как работает</a>
+        <a href="#ai">ИИ</a>
+        <a href="#pricing">Цены</a>
+        <a href="#faq">Вопросы</a>
+      </nav>
+      <!-- TODO: replace with the Chrome Web Store link after publishing -->
+      <a class="btn btn-main" href="#install">Установить</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <h1>Сайты, на которых ничего не мешает</h1>
+        <p class="hero-lead">Rewebber убирает баннеры, всплывающие окна и рекламу с любого сайта. Одна кнопка, и страницу снова можно читать.</p>
+        <div class="hero-actions">
+          <a class="btn btn-main" href="#install" id="install">Установить бесплатно</a>
+          <span class="hero-note">Chrome и Яндекс Браузер</span>
+        </div>
+
+        <div class="demo" id="demo">
+          <div class="browser">
+            <div class="bar">
+              <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="url">любой-сайт.рф/kak-vybrat-chajnik</div>
+              <button class="spark-btn" type="button" data-toggle aria-label="Почистить страницу">
+                <img src="icon.svg" alt="">
+              </button>
+            </div>
+            <div class="page" aria-label="Пример страницы">
+              <div class="page-inner">
+                <div class="article">
+                  <div class="ad-top junk">🔥 СКИДКИ ДО −90%! ТОЛЬКО СЕГОДНЯ! ЖМИ! 🔥</div>
+                  <h4>Как выбрать электрический чайник: пять вещей, на которые стоит смотреть</h4>
+                  <p>Чайник кажется простой покупкой, но разница между удачной и неудачной моделью видна уже через месяц: накипь, запах пластика, шумный нагрев и крышка, которая перестаёт закрываться.</p>
+                  <p>Начните с материала колбы. Стекло и нержавеющая сталь не дают привкуса и легко чистятся. Пластик дешевле, но со временем может желтеть и впитывать запахи.</p>
+                  <p>Второе — мощность. Модели на 2000–2200 Вт кипятят полный чайник за три-четыре минуты. Если в доме старая проводка, посмотрите на модели послабее.</p>
+                  <p>Третье — фильтр в носике. Он задерживает накипь и избавляет от хлопьев в чашке. Съёмный фильтр удобнее: его можно промыть под краном.</p>
+                </div>
+                <aside class="side">
+                  <div class="ad violet junk">Вы выиграли iPhone!<small>Заберите приз за 60 секунд</small></div>
+                  <div class="ad video junk">▶ Видео начнётся через 3…</div>
+                  <div class="ad orange junk">Похудей к лету без диет<small>Врачи в шоке</small></div>
+                </aside>
+              </div>
+              <div class="modal-bg junk">
+                <div class="modal">
+                  <b>Подождите! Не уходите!</b>
+                  Подпишитесь на рассылку и получите скидку 5%
+                  <div class="fake-input">Ваш e-mail</div>
+                  <div class="fake-btn">Подписаться</div>
+                  <div class="tiny">Нет, спасибо, я не люблю скидки</div>
+                </div>
+              </div>
+              <div class="cookie junk">
+                <span>Мы используем файлы cookie, чтобы сделать сайт лучше. Продолжая, вы соглашаетесь со всем.</span>
+                <span>Принять все</span>
+              </div>
+            </div>
+          </div>
+          <div class="demo-caption">
+            <p id="demo-hint">Нажмите на искру рядом с адресной строкой или на кнопку.</p>
+            <button class="btn btn-ghost" type="button" data-toggle id="demo-btn">Почистить страницу</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="gone">
+      <div class="wrap">
+        <h2>Что исчезает</h2>
+        <ul>
+          <li>Мы используем cookie. Принять все?</li>
+          <li>Подпишитесь, чтобы не пропустить!</li>
+          <li>Видео начнётся через 3…</li>
+          <li>Отключите блокировщик рекламы</li>
+          <li>Вы выиграли iPhone!</li>
+        </ul>
+        <p class="after">Остаются текст, картинки, меню и кнопки, ради которых вы пришли. Ещё можно включить тёмную тему для любого сайта, даже если у него своей нет.</p>
+      </div>
+    </section>
+
+    <section class="steps" id="how">
+      <div class="wrap">
+        <h2>Как работает</h2>
+        <ol>
+          <li>
+            <h3>Установите расширение</h3>
+            <p>Из каталога Chrome. В Яндекс Браузере оно ставится так же.</p>
+          </li>
+          <li>
+            <h3>Откройте неудобный сайт</h3>
+            <p>Новости, рецепты, форумы — любой, где баннеров больше, чем текста.</p>
+          </li>
+          <li>
+            <h3>Нажмите на искру</h3>
+            <p>Мусор исчезнет. Если что-то пошло не так, кнопка «Отменить» вернёт всё как было.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="ai" id="ai">
+      <div class="wrap">
+        <div>
+          <h2>Сложный сайт? Пусть разберётся ИИ</h2>
+          <p>Обычная очистка убирает типичный мусор: попапы, cookie-баннеры, затемнения. Но на некоторых сайтах реклама замаскирована под статьи, а боковые панели занимают полэкрана.</p>
+          <p>Для таких случаев есть кнопка «Исправить сайт». ИИ смотрит на устройство страницы, находит лишнее и скрывает его. Если сайт уже кто-то исправлял, результат приходит мгновенно.</p>
+        </div>
+        <div class="privacy">
+          <h3>Что уходит на наш сервер</h3>
+          <p>Только когда вы нажимаете «Исправить сайт», и только:</p>
+          <ul>
+            <li>адрес страницы;</li>
+            <li>схема её устройства: какие блоки где стоят;</li>
+            <li>первые слова заголовков и подписей.</li>
+          </ul>
+          <p style="margin-top:12px">То, что вы вводите в поля — логины, пароли, сообщения, — не отправляется никогда.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="pricing" id="pricing">
+      <div class="wrap">
+        <h2>Цены</h2>
+        <div class="plans">
+          <div class="plan">
+            <h3>Бесплатно</h3>
+            <div class="price">0 ₽</div>
+            <div class="per">навсегда</div>
+            <ul>
+              <li>Очистка от попапов и баннеров — без ограничений</li>
+              <li>Тёмная тема для любого сайта</li>
+              <li>10 исправлений с ИИ в месяц</li>
+            </ul>
+            <a class="btn btn-ghost" href="#install">Установить бесплатно</a>
+          </div>
+          <div class="plan plan-plus">
+            <h3>Rewebber+</h3>
+            <div class="price">199 ₽</div>
+            <div class="per">в месяц, отменить можно в любой момент</div>
+            <ul>
+              <li>Всё, что есть в бесплатной версии</li>
+              <li>300 исправлений с ИИ в месяц</li>
+              <li>Автоматическая очистка сайтов, которые вы уже исправляли</li>
+            </ul>
+            <!-- TODO: link to the payment page once YooKassa is connected -->
+            <a class="btn btn-main" href="#pay">Оформить подписку</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="faq" id="faq">
+      <div class="wrap">
+        <h2>Вопросы</h2>
+        <details>
+          <summary>Работает ли в Яндекс Браузере?</summary>
+          <p>Да. Яндекс Браузер поддерживает расширения из каталога Chrome: установите Rewebber оттуда, и всё заработает.</p>
+        </details>
+        <details>
+          <summary>Что если сайт сломается?</summary>
+          <p>Нажмите «Отменить всё» в окне расширения — страница вернётся в исходный вид. Rewebber ничего не меняет на самом сайте, только то, как он выглядит у вас.</p>
+        </details>
+        <details>
+          <summary>Чем это отличается от блокировщика рекламы?</summary>
+          <p>Блокировщик убирает рекламу, но оставляет попапы, cookie-баннеры, окна подписки и неудобную вёрстку. Rewebber убирает всё это вместе и умеет разбираться с сайтами, для которых нет готовых правил.</p>
+        </details>
+        <details>
+          <summary>Как отменить подписку?</summary>
+          <p>В личном кабинете, в один клик. Деньги за следующий месяц списываться не будут, а подписка продолжит работать до конца оплаченного периода.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="final">
+      <div class="wrap">
+        <h2>Попробуйте на сайте, который бесит больше всего</h2>
+        <a class="btn btn-main" href="#install">Установить бесплатно</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a class="logo" href="#"><img src="icon.svg" alt="">Rewebber</a>
+      <!-- TODO: create these pages before launch -->
+      <a href="#privacy">Политика конфиденциальности</a>
+      <a href="#offer">Оферта</a>
+      <span>© 2026</span>
+    </div>
+  </footer>
+
+  <script>
+    // Demo: toggles the cluttered page between "before" and "after"
+    const demo = document.getElementById('demo');
+    const btn = document.getElementById('demo-btn');
+    const hint = document.getElementById('demo-hint');
+    const spark = demo.querySelector('.spark-btn');
+    document.querySelectorAll('[data-toggle]').forEach((el) =>
+      el.addEventListener('click', () => {
+        const clean = demo.classList.toggle('clean');
+        btn.textContent = clean ? 'Вернуть как было' : 'Почистить страницу';
+        spark.setAttribute('aria-label', btn.textContent);
+        hint.textContent = clean
+          ? 'Готово: та же страница, только без мусора.'
+          : 'Нажмите на искру рядом с адресной строкой или на кнопку.';
+      })
+    );
+  </script>
+</body>
+</html>
